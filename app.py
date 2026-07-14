@@ -28,6 +28,7 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parent
 STATIC_DIR = ROOT / "static"
 RAILWAY_PUBLIC_DOMAIN = os.getenv("RAILWAY_PUBLIC_DOMAIN", "").strip()
+DEFAULT_PUBLIC_BASE_URL = "https://agenda1-production-3f32.up.railway.app"
 IS_RAILWAY = bool(os.getenv("RAILWAY_DEPLOYMENT_ID") or os.getenv("RAILWAY_ENVIRONMENT_ID"))
 DATA_DIR = Path(
     os.getenv("DATA_DIR")
@@ -1309,21 +1310,27 @@ def delete_contact(contact_id: int) -> None:
         conn.execute("DELETE FROM contacts WHERE id = ?", (contact_id,))
 
 
-def booking_urls(booking: dict) -> tuple[str, str]:
-    default_base_url = (
-        f"https://{RAILWAY_PUBLIC_DOMAIN}"
-        if RAILWAY_PUBLIC_DOMAIN
-        else f"http://{HOST}:{PORT}"
-    )
-    base_url = os.getenv("APP_BASE_URL", default_base_url).rstrip("/")
+def booking_urls(booking: dict, request_base_url: str = "") -> tuple[str, str]:
+    configured_base_url = os.getenv("APP_BASE_URL", "").strip()
+    if configured_base_url:
+        base_url = configured_base_url
+    elif IS_RAILWAY:
+        base_url = DEFAULT_PUBLIC_BASE_URL
+    elif request_base_url:
+        base_url = request_base_url
+    elif RAILWAY_PUBLIC_DOMAIN:
+        base_url = f"https://{RAILWAY_PUBLIC_DOMAIN}"
+    else:
+        base_url = f"http://{HOST}:{PORT}"
+    base_url = base_url.rstrip("/")
     return (
         f"{base_url}/respond/{booking['token']}/yes",
         f"{base_url}/respond/{booking['token']}/no",
     )
 
 
-def email_body(booking: dict) -> str:
-    yes_url, no_url = booking_urls(booking)
+def email_body(booking: dict, request_base_url: str = "") -> str:
+    yes_url, no_url = booking_urls(booking, request_base_url)
     time_line = ""
     if booking.get("start_time") or booking.get("end_time"):
         time_line = f"Tijd: {booking.get('start_time') or '?'} - {booking.get('end_time') or '?'}\n"
@@ -1343,8 +1350,8 @@ def email_body(booking: dict) -> str:
     )
 
 
-def whatsapp_body(booking: dict) -> str:
-    yes_url, no_url = booking_urls(booking)
+def whatsapp_body(booking: dict, request_base_url: str = "") -> str:
+    yes_url, no_url = booking_urls(booking, request_base_url)
     time_line = ""
     if booking.get("start_time") or booking.get("end_time"):
         time_line = f"Tijd: {booking.get('start_time') or '?'} - {booking.get('end_time') or '?'}\n"
@@ -1416,7 +1423,7 @@ def deliver_email(to_email: str, subject: str, body: str, fallback_message: str)
     }
 
 
-def send_booking_email(booking_id: int) -> dict:
+def send_booking_email(booking_id: int, request_base_url: str = "") -> dict:
     booking = get_booking(booking_id)
     if booking is None:
         raise ValueError("Boeking niet gevonden.")
@@ -1426,7 +1433,7 @@ def send_booking_email(booking_id: int) -> dict:
         raise ValueError("Dit contact heeft geen e-mailadres.")
 
     subject = f"Beschikbaarheid voor {booking['project']} op {booking['date']}"
-    body = email_body(booking)
+    body = email_body(booking, request_base_url)
     result = deliver_email(booking["contact_email"], subject, body, "Mail staat klaar.")
 
     with connect() as conn:
@@ -1472,7 +1479,7 @@ def whatsapp_number(phone: str) -> str:
     return f"{country_code}{digits}"
 
 
-def send_booking_whatsapp(booking_id: int) -> dict:
+def send_booking_whatsapp(booking_id: int, request_base_url: str = "") -> dict:
     booking = get_booking(booking_id)
     if booking is None:
         raise ValueError("Boeking niet gevonden.")
@@ -1492,7 +1499,7 @@ def send_booking_whatsapp(booking_id: int) -> dict:
     return {
         "mode": "whatsapp",
         "message": "WhatsApp-bericht staat klaar.",
-        "url": f"https://wa.me/{whatsapp_number(booking['contact_phone'])}?text={quote(whatsapp_body(booking), safe='')}",
+        "url": f"https://wa.me/{whatsapp_number(booking['contact_phone'])}?text={quote(whatsapp_body(booking, request_base_url), safe='')}",
     }
 
 
@@ -1630,6 +1637,19 @@ class AgendaHandler(BaseHTTPRequestHandler):
             self.send_header(key, value)
         self.end_headers()
 
+    def request_base_url(self) -> str:
+        host = (
+            self.headers.get("X-Forwarded-Host")
+            or self.headers.get("Host")
+            or ""
+        ).split(",", 1)[0].strip()
+        if not host or any(character in host for character in "\r\n/\\"):
+            return ""
+
+        forwarded_proto = self.headers.get("X-Forwarded-Proto", "").split(",", 1)[0].strip().lower()
+        scheme = forwarded_proto if forwarded_proto in {"http", "https"} else "https" if IS_RAILWAY else "http"
+        return f"{scheme}://{host}"
+
     def is_authenticated(self) -> bool:
         cookies = parse_cookies(self.headers.get("Cookie"))
         return valid_session_token(cookies.get("agenda_session", ""))
@@ -1756,10 +1776,10 @@ class AgendaHandler(BaseHTTPRequestHandler):
                 self.send_json({"ok": True, "bookings": total})
             elif path.startswith("/api/bookings/") and path.endswith("/send-email"):
                 booking_id = int(path.split("/")[3])
-                self.send_json(send_booking_email(booking_id))
+                self.send_json(send_booking_email(booking_id, self.request_base_url()))
             elif path.startswith("/api/bookings/") and path.endswith("/send-whatsapp"):
                 booking_id = int(path.split("/")[3])
-                self.send_json(send_booking_whatsapp(booking_id))
+                self.send_json(send_booking_whatsapp(booking_id, self.request_base_url()))
             elif path.startswith("/api/bookings/") and "/candidates/" in path and path.endswith("/activate"):
                 parts = path.split("/")
                 booking_id = int(parts[3])

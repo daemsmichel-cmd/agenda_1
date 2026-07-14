@@ -53,7 +53,8 @@ GitHub Actions-controle. Om te publiceren:
    automatisch `RAILWAY_VOLUME_MOUNT_PATH`, zodat contacten, boekingen en de
    Google Agenda-koppeling deploys overleven.
 5. Genereer bij Networking een publiek Railway-domein. De app gebruikt
-   `RAILWAY_PUBLIC_DOMAIN` automatisch voor de ja/nee-links in e-mail en WhatsApp.
+   standaard `https://agenda1-production-3f32.up.railway.app` voor de ja/nee-links
+   in e-mail en WhatsApp. Met `APP_BASE_URL` kun je dit later overschrijven.
 
 ### Als Railpack geen applicatie vindt
 
