@@ -1,0 +1,2 @@
+# Deze applicatie gebruikt alleen de Python-standaardbibliotheek.
+# Dit bestand zorgt dat Railway/Railpack het project als Python-app herkent.

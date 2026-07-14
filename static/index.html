@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agenda dubbele boekingen</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">A</span>
+      <div>
+        <p class="eyebrow">Beschikbaarheid & planning</p>
+        <h1>Agenda</h1>
+        <p class="brand-subtitle">Boekingen, contacten en antwoorden op één plek.</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <div class="database-actions" aria-label="Database acties">
+        <button id="exportButton" class="soft-button" type="button" title="Volledige back-up downloaden">Back-up maken</button>
+        <button id="importButton" class="soft-button" type="button" title="Volledige back-up terugzetten">Back-up laden</button>
+        <button id="logoutButton" class="soft-button" type="button">Uitloggen</button>
+        <input id="importFile" type="file" accept="application/json,.json" hidden>
+      </div>
+      <div class="month-controls" aria-label="Maandnavigatie">
+        <button id="todayButton" class="soft-button" type="button">Vandaag</button>
+        <button id="previousMonth" class="icon-button" type="button" title="Vorige maand" aria-label="Vorige maand">&lsaquo;</button>
+        <strong id="monthTitle"></strong>
+        <button id="nextMonth" class="icon-button" type="button" title="Volgende maand" aria-label="Volgende maand">&rsaquo;</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="summary-strip" aria-label="Samenvatting planning">
+      <article class="summary-card summary-total">
+        <span class="summary-icon" aria-hidden="true">#</span>
+        <div><strong id="summaryTotal">0</strong><span>Boekingen</span></div>
+      </article>
+      <article class="summary-card summary-waiting">
+        <span class="summary-icon" aria-hidden="true">…</span>
+        <div><strong id="summaryPending">0</strong><span>Wachten op antwoord</span></div>
+      </article>
+      <article class="summary-card summary-yes">
+        <span class="summary-icon" aria-hidden="true">✓</span>
+        <div><strong id="summaryYes">0</strong><span>Bevestigd</span></div>
+      </article>
+      <article class="summary-card summary-no">
+        <span class="summary-icon" aria-hidden="true">!</span>
+        <div><strong id="summaryAction">0</strong><span>Actie nodig</span></div>
+      </article>
+    </section>
+
+    <section class="panel integration-panel" aria-labelledby="googleCalendarTitle">
+      <div class="integration-copy">
+        <span class="integration-logo" aria-hidden="true">G</span>
+        <div>
+          <p class="eyebrow">Alleen-lezen koppeling</p>
+          <h2 id="googleCalendarTitle">Google Agenda</h2>
+          <p id="googleCalendarStatus" class="integration-status">Nog niet gekoppeld.</p>
+        </div>
+      </div>
+      <form id="googleCalendarForm" class="integration-form">
+        <label class="sr-only" for="googleCalendarUrl">Google Agenda iCal-link</label>
+        <input id="googleCalendarUrl" name="url" type="url" required autocomplete="off" placeholder="Plak hier het geheime of publieke iCal-adres (.ics)">
+        <button class="primary-button" type="submit">Koppelen</button>
+      </form>
+      <div id="googleCalendarActions" class="integration-actions" hidden>
+        <button id="syncGoogleCalendar" class="soft-button" type="button">Nu synchroniseren</button>
+        <button id="disconnectGoogleCalendar" class="danger-button" type="button">Koppeling verwijderen</button>
+      </div>
+      <details class="integration-help">
+        <summary>Waar vind ik deze link?</summary>
+        <p>Google Agenda → Instellingen → kies je agenda → Agenda integreren → <strong>Geheim adres in iCal-indeling</strong>. Deel deze link met niemand.</p>
+      </details>
+    </section>
+
+    <section class="calendar-pane" aria-label="Agenda">
+      <div class="calendar-toolbar">
+        <div class="legend" aria-label="Statuskleuren">
+          <span><i class="legend-dot status-yes"></i>Ja</span>
+          <span><i class="legend-dot status-no"></i>Nee</span>
+          <span><i class="legend-dot status-pending"></i>Wacht</span>
+          <span><i class="legend-dot status-cancelled"></i>Geannuleerd</span>
+        </div>
+        <div class="selected-date"><span>Geselecteerd</span><strong id="selectedDateLabel"></strong></div>
+      </div>
+      <div class="weekdays" aria-hidden="true">
+        <span>ma</span>
+        <span>di</span>
+        <span>wo</span>
+        <span>do</span>
+        <span>vr</span>
+        <span>za</span>
+        <span>zo</span>
+      </div>
+      <div id="calendarGrid" class="calendar-grid"></div>
+    </section>
+
+    <aside class="side-pane">
+      <section class="panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">Nieuwe check</p>
+            <h2>Boeking</h2>
+          </div>
+        </div>
+        <form id="bookingForm" class="stacked-form">
+          <label>
+            Project
+            <input id="project" name="project" required placeholder="Projectnaam">
+          </label>
+          <label>
+            Locatie
+            <input id="location" name="location" required placeholder="Adres of zaal">
+          </label>
+          <div class="form-row">
+            <label>
+              Datum
+              <input id="bookingDate" name="date" type="date" required>
+            </label>
+            <label>
+              Contact
+              <select id="contactSelect" name="contact_id" required></select>
+            </label>
+          </div>
+          <div class="form-field">
+            <span class="field-label">Prioriteitenlijst <em>optioneel</em></span>
+            <div id="priorityContacts" class="priority-picker" aria-describedby="priorityHelp"></div>
+            <small id="priorityHelp" class="field-help">Klik op een contact om toe te voegen. Gebruik de pijltjes om de volgorde aan te passen.</small>
+          </div>
+          <div class="form-row">
+            <label>
+              Start
+              <input id="startTime" name="start_time" type="time">
+            </label>
+            <label>
+              Einde
+              <input id="endTime" name="end_time" type="time">
+            </label>
+          </div>
+          <label>
+            Beschrijving
+            <textarea id="description" name="description" rows="3" placeholder="Context voor de ontvanger"></textarea>
+          </label>
+          <button class="primary-button submit-button" type="submit">Boeking toevoegen</button>
+        </form>
+      </section>
+    </aside>
+
+    <section class="panel day-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">Geselecteerde datum</p>
+            <h2 id="dayTitle">Vandaag</h2>
+          </div>
+          <div id="dateActions" class="panel-actions date-actions">
+            <button id="cancelDateButton" class="soft-button cancel-button" type="button">Datum annuleren</button>
+            <button id="deleteDateButton" class="danger-button" type="button">Datum verwijderen</button>
+          </div>
+        </div>
+        <div id="dayBookings" class="booking-list"></div>
+    </section>
+
+    <section class="panel contacts-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">Adresboek</p>
+            <h2>Contacten</h2>
+          </div>
+          <div class="panel-actions">
+            <button id="contactExportButton" class="soft-button" type="button">CSV exporteren</button>
+            <button id="contactImportButton" class="soft-button" type="button">CSV importeren</button>
+            <input id="contactImportFile" type="file" accept="text/csv,.csv" hidden>
+          </div>
+        </div>
+        <form id="contactForm" class="contact-form">
+          <label>Naam<input id="contactName" name="name" required placeholder="Voor- en achternaam"></label>
+          <label>E-mail<input id="contactEmail" name="email" type="email" placeholder="naam@voorbeeld.be"></label>
+          <label>Telefoonnummer<input id="contactPhone" name="phone" placeholder="bv. +32 470 12 34 56"></label>
+          <button class="primary-button" type="submit">Contact toevoegen</button>
+        </form>
+        <div id="contactList" class="contact-list"></div>
+    </section>
+
+    <section class="panel overview-panel">
+      <div class="panel-heading">
+        <div>
+          <p class="eyebrow">Planning</p>
+          <h2>Overzicht alle datums</h2>
+        </div>
+      </div>
+      <div id="overviewList"></div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>
